@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using System.Security.Cryptography;
 
 using RhaGo.Api.Models;
 
@@ -37,5 +38,21 @@ public class TokenService(IConfiguration configuration)
         var token = handler.CreateToken(descriptor);
 
         return (token, expireAtUtc);
+    }
+
+    public (string RawToken, string TokenHash, DateTime ExpiresAtUtc) CreateRefreshToken(int daysValid = 7)
+    {
+        var bytes = RandomNumberGenerator.GetBytes(64);
+        var rawToken = Convert.ToBase64String(bytes);
+        var tokenHash = HashToken(rawToken);
+        var expiresAtUtc = DateTime.UtcNow.AddDays(daysValid);
+
+        return (rawToken, tokenHash, expiresAtUtc);
+    }
+
+    public static string HashToken(string rawToken)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(rawToken));
+        return Convert.ToHexString(bytes);
     }
 }

@@ -8,6 +8,7 @@ using RhaGo.Api.Data;
 using RhaGo.Api.Models;
 using RhaGo.Api.Services;
 using RegisterRequest = RhaGo.Api.DTOs.RegisterRequest;
+using System.Drawing;
 
 namespace RhaGo.Api.Controllers;
 
@@ -70,14 +71,26 @@ public class AuthController(AppDbContext dbContext, TokenService tokenService) :
             return Unauthorized(new { message = "Invalid email or password." });
         }
 
-        var (accessToken, expireAtUtc) = tokenService.CreateAccessToken(user);
+        var (accessToken, accessExpiresAtUtc) = tokenService.CreateAccessToken(user);
+        var (rawRefreshToken, refreshTokenhash, refreshExpiresAtUtc) = tokenService.CreateRefreshToken();
+
+        dbContext.RefreshTokens.Add(new RefreshToken
+        {
+            UserId = user.Id,
+            TokenHash = refreshTokenhash,
+            ExpiresAtUtc = refreshExpiresAtUtc,
+            CreatedAtUtc = DateTime.UtcNow
+        });
+        await dbContext.SaveChangesAsync();
 
         return Ok(new
         {
-            message = "Login successful.",
+            message = "Login successfully.",
             accessToken,
+            accessExpiresAtUtc,
+            refreshToken = rawRefreshToken,
+            refreshExpiresAtUtc,
             tokenType = "Bearer",
-            expireAtUtc,
             user = new
             {
                 id = user.Id,
@@ -86,6 +99,71 @@ public class AuthController(AppDbContext dbContext, TokenService tokenService) :
                 role = user.Role
             }
         });
+    }
+
+    [HttpPost("refresh")]
+    public async Task<IActionResult> Refresh([FromBody] RefreshTokenRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.RefreshToken))
+        {
+            return BadRequest(new {message = "Refresh token is required."});
+        }
+
+        var incomingHash = TokenService.HashToken(request.RefreshToken);
+        var existingToken = await dbContext.RefreshTokens
+            .Include(rt => rt.User)
+            .FirstOrDefaultAsync(rt => rt.TokenHash == incomingHash);
+
+        if (existingToken is null || !existingToken.IsActive)
+        {
+            return Unauthorized(new {message = "Invalid or expired refresh token."});
+        }
+
+        var (newAccessToken, accessExpiresAtUtc) = tokenService.CreateAccessToken(existingToken.User);
+        var (newRawRefreshToken, newRefreshTokenHash, refreshExpiresAtUtc) = tokenService.CreateRefreshToken();
+
+        existingToken.RevokedAtUtc = DateTime.UtcNow;
+        existingToken.ReplacedByTokenHash = newRefreshTokenHash;
+
+        dbContext.RefreshTokens.Add(new RefreshToken
+        {
+            UserId = existingToken.UserId,
+            TokenHash = newRefreshTokenHash,
+            ExpiresAtUtc = refreshExpiresAtUtc,
+            CreatedAtUtc = DateTime.UtcNow
+        });
+
+        await dbContext.SaveChangesAsync();
+
+        return Ok(new
+        {
+            accessToken = newAccessToken,
+            accessExpiresAtUtc,
+            refreshToken = newRawRefreshToken,
+            refreshExpiresAtUtc,
+            tokenType = "Bearer"
+        });
+    }
+
+    [HttpPost("logout")]
+    public async Task<IActionResult> Logout([FromBody] RefreshTokenRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.RefreshToken))
+        {
+            return BadRequest(new {message = "Refresh token is required."});
+        }
+
+        var incomingHash = TokenService.HashToken(request.RefreshToken);
+        var existingToken = await dbContext.RefreshTokens
+            .FirstOrDefaultAsync(rt => rt.TokenHash == incomingHash);
+
+        if (existingToken is not null && !existingToken.IsRevoked)
+        {
+            existingToken.RevokedAtUtc = DateTime.UtcNow;
+            await dbContext.SaveChangesAsync();
+        }
+
+        return Ok(new {message = "Logged out successfully."});
     }
 
     [Authorize]
