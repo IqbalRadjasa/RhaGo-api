@@ -145,6 +145,8 @@ public class AdminProductsController(
         var uploadsFolder = Path.Combine(webRoot, "uploads", "products");
         Directory.CreateDirectory(uploadsFolder);
 
+        var oldImageUrl = product.ImageUrl;
+
         var fileName = $"{Guid.NewGuid()}{extension.ToLowerInvariant()}";
         var fullPath = Path.Combine(uploadsFolder, fileName);
 
@@ -153,8 +155,11 @@ public class AdminProductsController(
             await file.CopyToAsync(stream);
         }
 
+
         product.ImageUrl = $"/uploads/products/{fileName}";
         await dbContext.SaveChangesAsync();
+
+        DeleteProductImageFile(oldImageUrl);
 
         return Ok(ToResponse(product));
     }
@@ -168,9 +173,43 @@ public class AdminProductsController(
             return NotFound(new {message = "Product not found."});
         }
 
+        var imageUrlToDelete = product.ImageUrl;
+
         dbContext.Products.Remove(product);
         await dbContext.SaveChangesAsync();
+
+        DeleteProductImageFile(imageUrlToDelete);
+
         return NoContent();
+    }
+
+    private void DeleteProductImageFile(string? imageUrl)
+    {
+        if (string.IsNullOrWhiteSpace(imageUrl))
+        {
+            return;
+        }
+
+        var webRoot = environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot");
+        var uploadFolder = Path.GetFullPath(Path.Combine(webRoot, "uploads", "products"));
+
+        var relativePath = imageUrl.TrimStart('/', '\\').Replace('\\','/');
+        var fileName = Path.GetFileName(relativePath);
+        if (string.IsNullOrWhiteSpace(fileName))
+        {
+            return;
+        }
+
+        var fullPath = Path.GetFullPath(Path.Combine(uploadFolder, fileName));
+        if (!fullPath.StartsWith(uploadFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (System.IO.File.Exists(fullPath))
+        {
+            System.IO.File.Delete(fullPath);
+        }
     }
 
     private static ProductResponse ToResponse(Product product) =>
