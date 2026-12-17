@@ -145,4 +145,62 @@ public class OrdersController(AppDbContext dbContext) : ControllerBase
 
         return Ok(orders);
     }
+
+    [HttpPost("{id:int}/cancel")]
+    public async Task<ActionResult<OrderResponse>> CancelOrder(int id)
+    {
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        if (!int.TryParse(userIdClaim, out var userId))
+        {
+            return Unauthorized(new { message = "User identifier missing from token." });
+        }
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync();
+
+        var order = await dbContext.Orders
+            .Include(o => o.Items)
+                .ThenInclude(oi => oi.Product)
+            .FirstOrDefaultAsync(o => o.Id == id && o.UserId == userId);
+
+        if (order is null)
+        {
+            return NotFound(new { message = "Order not found." });
+        }
+
+        if (string.Equals(order.Status, "Cancelled", StringComparison.OrdinalIgnoreCase))
+        {
+            return Conflict(new { message = "Order is already cancelled" });
+        }
+
+        if (!string.Equals(order.Status, "Pending", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new { message = $"Order with status '{order.Status}' cannot be cancelled." });
+        }
+
+        foreach (var item in order.Items)
+        {
+            item.Product.StockQuantity += item.Quantity;
+        }
+
+        order.Status = "Cancelled";
+
+        await dbContext.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        var response = new OrderResponse(
+            order.Id,
+            order.CreatedAtUtc,
+            order.Status,
+            order.TotalAmount,
+            order.Items.Select(oi => new OrderItemResponse(
+                oi.ProductId,
+                oi.Product.Name,
+                oi.Quantity,
+                oi.UnitPrice,
+                oi.UnitPrice * oi.Quantity
+            )).ToList()
+        );
+
+        return Ok(response);
+    }
 }
