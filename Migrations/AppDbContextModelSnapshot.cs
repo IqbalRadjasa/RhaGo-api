@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261217044909_AddOrdersAndOrderItems";
+    public override string LastMigrationId => "20261219140022_AddProductCategory";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -26,6 +26,39 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
         SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
+
+        modelBuilder.Entity("RhaGo.Api.Models.Category", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<string>("Description")
+                    .HasMaxLength(1000)
+                    .HasColumnType("nvarchar(1000)");
+
+                b.Property<bool>("IsActive")
+                    .HasColumnType("bit");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(80)
+                    .HasColumnType("nvarchar(80)");
+
+                b.Property<string>("Slug")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Slug")
+                    .IsUnique();
+
+                b.ToTable("Categories");
+            });
 
         modelBuilder.Entity("RhaGo.Api.Models.Order", b =>
             {
@@ -93,6 +126,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
 
+                b.Property<int>("CategoryId")
+                    .HasColumnType("int");
+
                 b.Property<string>("Description")
                     .IsRequired()
                     .HasMaxLength(1000)
@@ -121,6 +157,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("int");
 
                 b.HasKey("Id");
+
+                b.HasIndex("CategoryId");
 
                 b.HasIndex("Slug")
                     .IsUnique();
@@ -232,6 +270,17 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Product");
             });
 
+        modelBuilder.Entity("RhaGo.Api.Models.Product", b =>
+            {
+                b.HasOne("RhaGo.Api.Models.Category", "Category")
+                    .WithMany("Products")
+                    .HasForeignKey("CategoryId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Category");
+            });
+
         modelBuilder.Entity("RhaGo.Api.Models.RefreshToken", b =>
             {
                 b.HasOne("RhaGo.Api.Models.User", "User")
@@ -241,6 +290,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("User");
+            });
+
+        modelBuilder.Entity("RhaGo.Api.Models.Category", b =>
+            {
+                b.Navigation("Products");
             });
 
         modelBuilder.Entity("RhaGo.Api.Models.Order", b =>
