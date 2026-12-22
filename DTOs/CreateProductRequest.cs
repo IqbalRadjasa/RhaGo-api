@@ -6,5 +6,6 @@ public record CreateProductRequest(
     string Description,
     decimal Price,
     int StockQuantity,
+    int CategoryId,
     bool IsActive = true
 );

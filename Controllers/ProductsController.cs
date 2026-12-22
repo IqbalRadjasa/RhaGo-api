@@ -49,7 +49,9 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
                 p.Price,
                 p.StockQuantity,
                 p.ImageUrl,
-                p.IsActive))
+                p.IsActive,
+                p.Category.Id,
+                p.Category.Name))
             .ToListAsync();
 
         var response = new PagedResponse<ProductResponse>(

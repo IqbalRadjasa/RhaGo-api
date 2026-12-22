@@ -112,7 +112,7 @@ public class AdminCategoriesController(AppDbContext dbContext) : ControllerBase
             return BadRequest(new { message = "Name and slug are required." });
         }
 
-        var slugTakenByOther = await dbContext.Categories.AnyAsync(p => p.Slug == normalizedSlug);
+        var slugTakenByOther = await dbContext.Categories.AnyAsync(c => c.Slug == normalizedSlug && c.Id != id);
         if (slugTakenByOther)
         {
             return Conflict(new { message = "Another category already uses this slug." });

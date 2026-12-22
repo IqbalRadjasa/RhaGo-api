@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Runtime;
+using System.Runtime.CompilerServices;
 using Microsoft.AspNetCore.Authentication.OAuth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -18,7 +19,7 @@ public class AdminProductsController(
     IWebHostEnvironment environment) : ControllerBase
 {
     private static readonly HashSet<string> AllowedExtensions =
-    new(StringComparer.OrdinalIgnoreCase) {".jpg", ".jpeg", ".png", ".webp"};
+    new(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".webp" };
 
     private const long MaxFileSizeBytes = 5 * 1024 * 1024; // 5 MB
 
@@ -28,19 +29,23 @@ public class AdminProductsController(
         var normalizedSlug = request.Slug.Trim().ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(normalizedSlug))
         {
-            return BadRequest(new {message = "Name and slug are required."});
+            return BadRequest(new { message = "Name and slug are required." });
         }
 
         if (request.Price < 0 || request.StockQuantity < 0)
         {
-            return BadRequest(new {message = "Price and stock quantity cannot be negative."});
+            return BadRequest(new { message = "Price and stock quantity cannot be negative." });
         }
 
         var slugExist = await dbContext.Products.AnyAsync(p => p.Slug == normalizedSlug);
         if (slugExist)
         {
-            return Conflict(new {message = "A product with this slug already exists."});
+            return Conflict(new { message = "A product with this slug already exists." });
         }
+
+        var categoryExist = await dbContext.Categories.AnyAsync(c => c.Id == request.CategoryId && c.IsActive);
+        if (!categoryExist)
+            return BadRequest(new { message = "Selected category does not exist or is inactive" });
 
         var product = new Product
         {
@@ -49,6 +54,7 @@ public class AdminProductsController(
             Description = request.Description.Trim(),
             Price = request.Price,
             StockQuantity = request.StockQuantity,
+            CategoryId = request.CategoryId,
             IsActive = request.IsActive,
         };
 
@@ -57,7 +63,59 @@ public class AdminProductsController(
 
         var response = ToResponse(product);
 
-        return CreatedAtAction(nameof(GetProductById), new {id = product.Id}, response); 
+        return CreatedAtAction(nameof(GetProductById), new { id = product.Id }, response);
+    }
+
+    [HttpGet]
+    public async Task<ActionResult<PagedResponse<ProductResponse>>> GetAllProduct(
+        [FromQuery] string? search = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10)
+    {
+        if (page < 1) page = 1;
+        if (pageSize < 1) pageSize = 10;
+        if (pageSize > 15) pageSize = 50;
+
+        var query = dbContext.Products
+            .AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            query = query.Where(p =>
+                p.Name.ToLower().Contains(term) ||
+                p.Description.ToLower().Contains(term));
+        }
+
+        var totalCount = await query.CountAsync();
+        var totalPages = totalCount == 0 ? 0 : (int)Math.Ceiling(totalCount / (double)pageSize);
+
+        var items = await query
+            .OrderBy(p => p.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(p => new ProductResponse(
+                p.Id,
+                p.Name,
+                p.Slug,
+                p.Description,
+                p.Price,
+                p.StockQuantity,
+                p.ImageUrl,
+                p.IsActive,
+                p.Category.Id,
+                p.Category.Name))
+            .ToListAsync();
+
+        var response = new PagedResponse<ProductResponse>(
+            Items: items,
+            Page: page,
+            PageSize: pageSize,
+            TotalCount: totalCount,
+            TotalPages: totalPages
+        );
+
+        return Ok(response);
     }
 
     [HttpGet("{id:int}")]
@@ -69,7 +127,7 @@ public class AdminProductsController(
 
         if (product is null)
         {
-            return NotFound(new {message = "Product not found."});
+            return NotFound(new { message = "Product not found." });
         }
 
         return Ok(ToResponse(product));
@@ -81,24 +139,24 @@ public class AdminProductsController(
         var product = await dbContext.Products.FirstOrDefaultAsync(p => p.Id == id);
         if (product is null)
         {
-            return NotFound(new {message = "Product not found."});
+            return NotFound(new { message = "Product not found." });
         }
 
         var normalizedSlug = request.Slug.Trim().ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(normalizedSlug))
         {
-            return BadRequest(new {message = "Name and slug are required."});
+            return BadRequest(new { message = "Name and slug are required." });
         }
 
         if (request.Price < 0 || request.StockQuantity < 0)
         {
-            return BadRequest(new {message = "Price and stock quantity cannot be negative."});
+            return BadRequest(new { message = "Price and stock quantity cannot be negative." });
         }
 
-        var slugTakenByOther = await dbContext.Products.AnyAsync(p => p.Slug == normalizedSlug);
+        var slugTakenByOther = await dbContext.Products.AnyAsync(p => p.Slug == normalizedSlug && p.Id != id);
         if (slugTakenByOther)
         {
-            return Conflict(new {message = "Another product already uses this slug."});
+            return Conflict(new { message = "Another product already uses this slug." });
         }
 
         product.Name = request.Name.Trim();
@@ -121,12 +179,12 @@ public class AdminProductsController(
         var file = request.Image;
         if (file is null || file.Length == 0)
         {
-            return BadRequest(new {message = "An image file is required."});
+            return BadRequest(new { message = "An image file is required." });
         }
 
         if (file.Length > MaxFileSizeBytes)
         {
-            return BadRequest(new {message = "Image size must be 5 MB or less."});
+            return BadRequest(new { message = "Image size must be 5 MB or less." });
         }
 
         var extension = Path.GetExtension(file.FileName);
@@ -138,7 +196,7 @@ public class AdminProductsController(
         var product = await dbContext.Products.FirstOrDefaultAsync(p => p.Id == id);
         if (product is null)
         {
-            return NotFound(new {message = "Product not found."});
+            return NotFound(new { message = "Product not found." });
         }
 
         var webRoot = environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot");
@@ -170,7 +228,7 @@ public class AdminProductsController(
         var product = await dbContext.Products.FirstOrDefaultAsync(p => p.Id == id);
         if (product is null)
         {
-            return NotFound(new {message = "Product not found."});
+            return NotFound(new { message = "Product not found." });
         }
 
         var imageUrlToDelete = product.ImageUrl;
@@ -193,7 +251,7 @@ public class AdminProductsController(
         var webRoot = environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot");
         var uploadFolder = Path.GetFullPath(Path.Combine(webRoot, "uploads", "products"));
 
-        var relativePath = imageUrl.TrimStart('/', '\\').Replace('\\','/');
+        var relativePath = imageUrl.TrimStart('/', '\\').Replace('\\', '/');
         var fileName = Path.GetFileName(relativePath);
         if (string.IsNullOrWhiteSpace(fileName))
         {
@@ -221,6 +279,7 @@ public class AdminProductsController(
             product.Price,
             product.StockQuantity,
             product.ImageUrl,
-            product.IsActive
+            product.IsActive,
+            product.CategoryId
         );
 }

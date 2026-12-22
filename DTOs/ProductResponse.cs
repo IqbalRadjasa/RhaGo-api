@@ -8,5 +8,7 @@ public record ProductResponse(
     decimal Price,
     int StockQuantity,
     string? ImageUrl,
-    bool IsActive
+    bool IsActive,
+    int CategoryId,
+    string? CategoryName = null
 );
