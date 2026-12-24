@@ -50,6 +50,7 @@ public class ProductsController(AppDbContext dbContext) : ControllerBase
                 p.StockQuantity,
                 p.ImageUrl,
                 p.IsActive,
+                p.IsFeatured,
                 p.Category.Id,
                 p.Category.Name))
             .ToListAsync();

@@ -7,5 +7,6 @@ public record UpdateProductRequest(
     decimal Price,
     int StockQuantity,
     int CategoryId,
-    bool IsActive = true
+    bool IsActive = true,
+    bool IsFeatured = false
 );

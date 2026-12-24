@@ -9,6 +9,7 @@ public record ProductResponse(
     int StockQuantity,
     string? ImageUrl,
     bool IsActive,
+    bool IsFeatured,
     int CategoryId,
     string? CategoryName = null
 );

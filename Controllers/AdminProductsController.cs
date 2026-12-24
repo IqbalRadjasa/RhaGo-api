@@ -47,6 +47,10 @@ public class AdminProductsController(
         if (!categoryExist)
             return BadRequest(new { message = "Selected category does not exist or is inactive" });
 
+        var featuredProduct = await dbContext.Products.CountAsync(p => p.IsFeatured == true);
+        if (featuredProduct == 10)
+            return Conflict(new {message = "Cannot add another featured product more than 10."});
+
         var product = new Product
         {
             Name = request.Name.Trim(),
@@ -56,6 +60,7 @@ public class AdminProductsController(
             StockQuantity = request.StockQuantity,
             CategoryId = request.CategoryId,
             IsActive = request.IsActive,
+            IsFeatured = request.IsFeatured,
         };
 
         dbContext.Products.Add(product);
@@ -103,6 +108,7 @@ public class AdminProductsController(
                 p.StockQuantity,
                 p.ImageUrl,
                 p.IsActive,
+                p.IsFeatured,
                 p.Category.Id,
                 p.Category.Name))
             .ToListAsync();
@@ -158,6 +164,10 @@ public class AdminProductsController(
         {
             return Conflict(new { message = "Another product already uses this slug." });
         }
+        
+        var featuredProduct = await dbContext.Products.CountAsync(p => p.IsFeatured == true);
+        if (featuredProduct == 10)
+            return Conflict(new {message = "Cannot add another featured product more than 10."});
 
         product.Name = request.Name.Trim();
         product.Slug = normalizedSlug;
@@ -165,6 +175,7 @@ public class AdminProductsController(
         product.Price = request.Price;
         product.StockQuantity = request.StockQuantity;
         product.IsActive = request.IsActive;
+        product.IsFeatured = request.IsFeatured;
 
         await dbContext.SaveChangesAsync();
         return Ok(ToResponse(product));
@@ -270,6 +281,40 @@ public class AdminProductsController(
         }
     }
 
+    [HttpPut("{id:int}/status/active")]
+    public async Task<ActionResult<ProductResponse>> UpdateActiveStatus(int id, [FromBody] UpdateProductActiveStatusRequest request)
+    {
+        var product = await dbContext.Products.FirstOrDefaultAsync(p => p.Id == id);
+        if (product is null)
+        {
+            return NotFound(new { message = "Product not found." });
+        }
+
+        product.IsActive = request.IsActive;
+
+        await dbContext.SaveChangesAsync();
+        return Ok(ToResponse(product));
+    }
+
+    [HttpPut("{id:int}/status/featured")]
+    public async Task<ActionResult<ProductResponse>> UpdateFeaturedStatus(int id, [FromBody] UpdateProductFeaturedStatusRequest request)
+    {
+        var product = await dbContext.Products.FirstOrDefaultAsync(p => p.Id == id);
+        if (product is null)
+        {
+            return NotFound(new { message = "Product not found." });
+        }
+        
+        var featuredProduct = await dbContext.Products.CountAsync(p => p.IsFeatured == true);
+        if (featuredProduct == 10)
+            return Conflict(new {message = "Cannot adding another featured product more than 10."});
+
+        product.IsFeatured = request.IsFeatured;
+
+        await dbContext.SaveChangesAsync();
+        return Ok(ToResponse(product));
+    }
+
     private static ProductResponse ToResponse(Product product) =>
         new(
             product.Id,
@@ -280,6 +325,7 @@ public class AdminProductsController(
             product.StockQuantity,
             product.ImageUrl,
             product.IsActive,
+            product.IsFeatured,
             product.CategoryId
         );
 }
