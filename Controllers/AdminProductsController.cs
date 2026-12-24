@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Runtime;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authentication.OAuth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -49,7 +50,7 @@ public class AdminProductsController(
 
         var featuredProduct = await dbContext.Products.CountAsync(p => p.IsFeatured == true);
         if (featuredProduct == 10)
-            return Conflict(new {message = "Cannot add another featured product more than 10."});
+            return Conflict(new {message = "Cannot adding another product more than 10 to featured"});
 
         var product = new Product
         {
@@ -165,7 +166,7 @@ public class AdminProductsController(
             return Conflict(new { message = "Another product already uses this slug." });
         }
         
-        var featuredProduct = await dbContext.Products.CountAsync(p => p.IsFeatured == true);
+        var featuredProduct = await dbContext.Products.CountAsync(p => p.IsFeatured == true && p.IsActive == true);
         if (featuredProduct == 10)
             return Conflict(new {message = "Cannot add another featured product more than 10."});
 
@@ -307,7 +308,7 @@ public class AdminProductsController(
         
         var featuredProduct = await dbContext.Products.CountAsync(p => p.IsFeatured == true);
         if (featuredProduct == 10)
-            return Conflict(new {message = "Cannot adding another featured product more than 10."});
+            return Conflict(new {message = "Cannot adding another product more than 10 to featured."});
 
         product.IsFeatured = request.IsFeatured;
 
